@@ -1,0 +1,10 @@
+{
+  "name": "Bola-Bola Ayam - Pencatatan Penjualan",
+  "short_name": "Bola-Bola Ayam",
+  "description": "Aplikasi pencatatan penjualan dan sisa produk harian UMKM Bola-Bola Ayam",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#fffaf2",
+  "theme_color": "#d97706",
+  "lang": "id"
+}

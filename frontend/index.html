@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#d97706" />
+  <title>Bola-Bola Ayam - Pencatatan Penjualan</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div>
+        <h1 class="brand">Bola-Bola Ayam</h1>
+        <p class="subtitle" id="header-subtitle">Pencatatan Penjualan Harian</p>
+      </div>
+      <div class="topbar-actions">
+        <span id="status-koneksi" class="badge badge-online">Online</span>
+        <button type="button" id="btn-logout" class="btn-link hidden">Keluar</button>
+      </div>
+    </header>
+
+    <!-- Notifikasi -->
+    <div id="alert-box" class="alert hidden" role="alert"></div>
+
+    <!-- Layar Login -->
+    <section id="view-login" class="card">
+      <h2>Masuk Penjual</h2>
+      <p class="hint">Masuk dengan akun penjual untuk mencatat penjualan harian.</p>
+
+      <form id="form-login" novalidate>
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input
+            type="email"
+            id="login-email"
+            name="email"
+            placeholder="penjual@bolabola.test"
+            autocomplete="username"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="login-password">Kata Sandi</label>
+          <input
+            type="password"
+            id="login-password"
+            name="password"
+            placeholder="Masukkan kata sandi"
+            autocomplete="current-password"
+            required
+          />
+        </div>
+
+        <button type="submit" id="btn-login" class="btn btn-primary btn-block">
+          Masuk
+        </button>
+      </form>
+
+      <p class="endpoint-note">API: <code id="api-url-display"></code></p>
+    </section>
+
+    <!-- Layar Utama Penjualan -->
+    <main id="view-app" class="hidden">
+      <!-- Ringkasan KPI -->
+      <section class="kpi-grid" aria-label="Ringkasan hari ini">
+        <div class="kpi-card">
+          <span class="kpi-label">Terjual Hari Ini</span>
+          <strong class="kpi-value"><span id="kpi-terjual">0</span> pcs</strong>
+          <small class="kpi-meta"><span id="kpi-transaksi">0</span> transaksi</small>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Estimasi Pendapatan</span>
+          <strong class="kpi-value" id="kpi-pendapatan">Rp0</strong>
+          <small class="kpi-meta">Rp60 / pcs</small>
+        </div>
+      </section>
+
+      <!-- Banner Antrean Offline -->
+      <section id="offline-queue-banner" class="queue-banner hidden">
+        <span><strong id="queue-count">0</strong> transaksi menunggu sinkronisasi</span>
+        <button type="button" id="btn-sync" class="btn btn-small">Sinkronkan</button>
+      </section>
+
+      <!-- Form Catat Penjualan -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Catat Penjualan</h2>
+          <span id="tanggal-hari-ini" class="date-label">-</span>
+        </div>
+
+        <form id="form-penjualan" novalidate>
+          <div class="field">
+            <label>Pilih Jumlah Cepat (pcs)</label>
+            <div class="quick-grid">
+              <button type="button" class="btn-quick" data-jumlah="5">+5</button>
+              <button type="button" class="btn-quick" data-jumlah="10">+10</button>
+              <button type="button" class="btn-quick" data-jumlah="25">+25</button>
+              <button type="button" class="btn-quick" data-jumlah="50">+50</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="input-jumlah">Jumlah Terjual (pcs)</label>
+            <input
+              type="number"
+              id="input-jumlah"
+              name="jumlah"
+              min="1"
+              max="10000"
+              step="1"
+              inputmode="numeric"
+              placeholder="Contoh: 10"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label>Metode Bayar</label>
+            <div class="pay-grid">
+              <button type="button" class="btn-pay active" data-metode="tunai">Tunai</button>
+              <button type="button" class="btn-pay" data-metode="qris">QRIS</button>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-simpan" class="btn btn-primary btn-block">
+            Simpan Penjualan
+          </button>
+        </form>
+      </section>
+
+      <!-- Riwayat Transaksi Hari Ini -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Riwayat Hari Ini</h2>
+          <button type="button" id="btn-refresh" class="btn-link">Muat ulang</button>
+        </div>
+
+        <div id="riwayat-list" class="riwayat-list">
+          <p class="empty-state">Belum ada transaksi hari ini.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
