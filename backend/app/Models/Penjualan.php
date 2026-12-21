@@ -44,48 +44,36 @@ class Penjualan extends Model
     {
         $target = $tanggal ?? now('Asia/Jakarta')->toDateString();
 
-        return $query->whereDate('tanggal', $target);
+        return $query->where('tanggal', $target);
     }
 
     /**
-     * Hitung ringkasan penjualan aktif pada tanggal tertentu (WIB).
+     * Hitung ringkasan penjualan aktif pada tanggal tertentu (WIB) dalam 1 query.
      */
     public static function ringkasanHarian(int $userId, ?string $tanggal = null): array
     {
         $target = $tanggal ?? now('Asia/Jakarta')->toDateString();
 
-        $totalTerjual = (int) static::query()
+        $agg = static::query()
             ->where('user_id', $userId)
             ->padaTanggal($target)
             ->aktif()
-            ->sum('jumlah');
+            ->selectRaw("
+                COALESCE(SUM(jumlah), 0) AS total_terjual,
+                COALESCE(SUM(CASE WHEN metode_bayar = 'tunai' THEN jumlah ELSE 0 END), 0) AS total_tunai,
+                COALESCE(SUM(CASE WHEN metode_bayar = 'qris' THEN jumlah ELSE 0 END), 0) AS total_qris,
+                COUNT(*) AS jumlah_transaksi
+            ")
+            ->first();
 
-        $totalTunai = (int) static::query()
-            ->where('user_id', $userId)
-            ->padaTanggal($target)
-            ->aktif()
-            ->where('metode_bayar', 'tunai')
-            ->sum('jumlah');
-
-        $totalQris = (int) static::query()
-            ->where('user_id', $userId)
-            ->padaTanggal($target)
-            ->aktif()
-            ->where('metode_bayar', 'qris')
-            ->sum('jumlah');
-
-        $jumlahTransaksi = (int) static::query()
-            ->where('user_id', $userId)
-            ->padaTanggal($target)
-            ->aktif()
-            ->count();
+        $totalTerjual = (int) ($agg->total_terjual ?? 0);
 
         return [
             'tanggal' => $target,
             'total_terjual' => $totalTerjual,
-            'total_tunai' => $totalTunai,
-            'total_qris' => $totalQris,
-            'jumlah_transaksi' => $jumlahTransaksi,
+            'total_tunai' => (int) ($agg->total_tunai ?? 0),
+            'total_qris' => (int) ($agg->total_qris ?? 0),
+            'jumlah_transaksi' => (int) ($agg->jumlah_transaksi ?? 0),
             'estimasi_pendapatan' => $totalTerjual * self::HARGA_PER_PCS,
             'harga_per_pcs' => self::HARGA_PER_PCS,
         ];

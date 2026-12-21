@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bolabola-shell-v2';
+const CACHE_NAME = 'bolabola-shell-v4';
 const ASSETS = [
   './',
   './index.html',

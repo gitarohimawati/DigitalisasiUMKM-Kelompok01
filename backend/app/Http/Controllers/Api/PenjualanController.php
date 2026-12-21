@@ -53,29 +53,9 @@ class PenjualanController extends Controller
         ]);
 
         $user = $request->user();
-        $clientUuid = $validated['client_uuid'] ?? null;
-
-        if ($clientUuid !== null && $clientUuid !== '') {
-            $existing = Penjualan::where('client_uuid', $clientUuid)->first();
-
-            if ($existing) {
-                if ($existing->user_id !== $user->id) {
-                    return response()->json([
-                        'message' => 'ID transaksi sudah digunakan.',
-                    ], 422);
-                }
-
-                return response()->json([
-                    'message' => 'Data penjualan sudah tersimpan sebelumnya.',
-                    'duplikat' => true,
-                    'data' => $existing,
-                    'ringkasan' => Penjualan::ringkasanHarian($user->id, $existing->tanggal->format('Y-m-d')),
-                ], 200);
-            }
-        } else {
-            $clientUuid = null;
-        }
-
+        $clientUuid = isset($validated['client_uuid']) && $validated['client_uuid'] !== ''
+            ? $validated['client_uuid']
+            : null;
         $tanggal = now('Asia/Jakarta')->toDateString();
 
         try {
@@ -86,7 +66,11 @@ class PenjualanController extends Controller
                 'metode_bayar' => $validated['metode_bayar'],
                 'client_uuid' => $clientUuid,
             ]);
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException $e) {
+            if ($clientUuid === null) {
+                throw $e;
+            }
+
             $existing = Penjualan::where('client_uuid', $clientUuid)->firstOrFail();
 
             if ($existing->user_id !== $user->id) {

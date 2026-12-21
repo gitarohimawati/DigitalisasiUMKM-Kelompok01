@@ -1,5 +1,7 @@
 // Ubah ke URL backend hosting saat sudah di-deploy
 const API = 'http://127.0.0.1:8000/api';
+const HARGA_PER_PCS = 60;
+const MAX_JUMLAH = 10000;
 
 const TOKEN_KEY = 'bolabola_token';
 const USER_KEY = 'bolabola_user';
@@ -24,6 +26,12 @@ const elFormLogin = document.getElementById('form-login');
 const elBtnLogin = document.getElementById('btn-login');
 const elFormPenjualan = document.getElementById('form-penjualan');
 const elInputJumlah = document.getElementById('input-jumlah');
+const elBtnResetJumlah = document.getElementById('btn-reset-jumlah');
+const elSubtotalPreview = document.getElementById('subtotal-preview');
+const elSplitPanel = document.getElementById('split-panel');
+const elInputTunai = document.getElementById('input-tunai');
+const elInputQris = document.getElementById('input-qris');
+const elSplitStatus = document.getElementById('split-status');
 const elBtnSimpan = document.getElementById('btn-simpan');
 const elBtnRefresh = document.getElementById('btn-refresh');
 const elBtnSync = document.getElementById('btn-sync');
@@ -32,6 +40,8 @@ const elQueueCount = document.getElementById('queue-count');
 const elKpiTerjual = document.getElementById('kpi-terjual');
 const elKpiTransaksi = document.getElementById('kpi-transaksi');
 const elKpiPendapatan = document.getElementById('kpi-pendapatan');
+const elKpiTunai = document.getElementById('kpi-tunai');
+const elKpiQris = document.getElementById('kpi-qris');
 const elTanggal = document.getElementById('tanggal-hari-ini');
 const elRiwayatList = document.getElementById('riwayat-list');
 const quickButtons = document.querySelectorAll('.btn-quick');
@@ -42,6 +52,11 @@ elApiUrl.textContent = API;
 // --- Utilitas ---
 function formatRupiah(nominal) {
   return 'Rp' + Number(nominal || 0).toLocaleString('id-ID');
+}
+
+function parseNonNegInt(value) {
+  const n = parseInt(value, 10);
+  return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
 function generateUuid() {
@@ -111,6 +126,49 @@ function formatJamWib(isoString) {
     hour: '2-digit',
     minute: '2-digit',
   }) + ' WIB';
+}
+
+// --- Bantu Form & Mode Campur ---
+function updateJumlahPreview() {
+  const total = parseNonNegInt(elInputJumlah.value);
+  elSubtotalPreview.textContent = `Estimasi: ${formatRupiah(total * HARGA_PER_PCS)}`;
+  if (metodeBayar === 'campur') {
+    updateSplitStatus();
+  }
+}
+
+function updateSplitStatus() {
+  const target = parseNonNegInt(elInputJumlah.value);
+  const tunai = parseNonNegInt(elInputTunai.value);
+  const qris = parseNonNegInt(elInputQris.value);
+  const sum = tunai + qris;
+
+  if (sum === 0) {
+    elSplitStatus.textContent = target > 0
+      ? `Bagi ${target.toLocaleString('id-ID')} pcs ke Tunai dan QRIS`
+      : 'Total pembagian: 0 pcs';
+    elSplitStatus.className = 'split-status';
+    return;
+  }
+
+  if (target > 0 && sum === target) {
+    elSplitStatus.textContent = `Total: ${tunai.toLocaleString('id-ID')} Tunai + ${qris.toLocaleString('id-ID')} QRIS = ${sum.toLocaleString('id-ID')} pcs (Pas)`;
+    elSplitStatus.className = 'split-status ok';
+  } else {
+    const selisih = target - sum;
+    const keterangan = selisih > 0
+      ? `kurang ${selisih.toLocaleString('id-ID')} pcs`
+      : `lebih ${Math.abs(selisih).toLocaleString('id-ID')} pcs`;
+    elSplitStatus.textContent = `Total: ${tunai.toLocaleString('id-ID')} + ${qris.toLocaleString('id-ID')} = ${sum.toLocaleString('id-ID')} pcs (${keterangan})`;
+    elSplitStatus.className = 'split-status mismatch';
+  }
+}
+
+function resetFormPenjualan() {
+  elInputJumlah.value = '';
+  elInputTunai.value = '';
+  elInputQris.value = '';
+  updateJumlahPreview();
 }
 
 // --- IndexedDB (Antrean Offline Penjualan) ---
@@ -233,6 +291,8 @@ function updateRingkasan(ringkasan) {
   elKpiTerjual.textContent = Number(ringkasan.total_terjual || 0).toLocaleString('id-ID');
   elKpiTransaksi.textContent = Number(ringkasan.jumlah_transaksi || 0).toLocaleString('id-ID');
   elKpiPendapatan.textContent = formatRupiah(ringkasan.estimasi_pendapatan || 0);
+  elKpiTunai.textContent = Number(ringkasan.total_tunai || 0).toLocaleString('id-ID');
+  elKpiQris.textContent = Number(ringkasan.total_qris || 0).toLocaleString('id-ID');
   if (ringkasan.tanggal) {
     elTanggal.textContent = ringkasan.tanggal;
   }
@@ -254,7 +314,7 @@ async function renderRiwayat() {
     htmlParts.push(`
       <div class="riwayat-item pending">
         <div>
-          <div class="riwayat-main">${Number(item.jumlah)} pcs</div>
+          <div class="riwayat-main">${Number(item.jumlah).toLocaleString('id-ID')} pcs</div>
           <div class="riwayat-meta">${formatJamWib(item.created_at)} &bull; Antrean offline</div>
         </div>
         <span class="riwayat-tag tag-pending">${escapeHtml(item.metode_bayar)} (antre)</span>
@@ -269,7 +329,7 @@ async function renderRiwayat() {
     htmlParts.push(`
       <div class="riwayat-item${cancelledClass}">
         <div>
-          <div class="riwayat-main">${Number(item.jumlah)} pcs</div>
+          <div class="riwayat-main">${Number(item.jumlah).toLocaleString('id-ID')} pcs</div>
           <div class="riwayat-meta">${formatJamWib(item.created_at)} &bull; ${escapeHtml(statusText)}</div>
         </div>
         <span class="riwayat-tag ${tagClass}">${escapeHtml(item.metode_bayar)}</span>
@@ -324,7 +384,6 @@ async function syncOfflineQueue() {
         berhasil += 1;
       } catch (err) {
         if (err.status && err.status >= 400 && err.status < 500 && err.status !== 401) {
-          // Input ditolak server, hapus agar tidak macet berulang
           await deleteQueueItem(item.client_uuid);
         }
         showAlert(err.message || 'Sebagian antrean belum tersinkron.', 'warn');
@@ -356,6 +415,7 @@ elFormLogin.addEventListener('submit', async (e) => {
   }
 
   elBtnLogin.disabled = true;
+  elBtnLogin.textContent = 'Masuk...';
   try {
     const res = await apiFetch('/login', {
       method: 'POST',
@@ -371,6 +431,7 @@ elFormLogin.addEventListener('submit', async (e) => {
     showAlert(err.message || 'Gagal terhubung ke server API.', 'error');
   } finally {
     elBtnLogin.disabled = false;
+    elBtnLogin.textContent = 'Masuk';
   }
 });
 
@@ -386,87 +447,197 @@ elBtnLogout.addEventListener('click', async () => {
   showAlert('Anda telah keluar.', 'success');
 });
 
+// Tombol cepat bersifat akumulatif (bisa diklik berkali-kali)
 quickButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
-    const val = btn.dataset.jumlah;
-    elInputJumlah.value = val;
-    quickButtons.forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
+    const tambah = parseInt(btn.dataset.jumlah, 10) || 0;
+    const sekarang = parseNonNegInt(elInputJumlah.value);
+    const hasil = Math.min(MAX_JUMLAH, sekarang + tambah);
+
+    elInputJumlah.value = String(hasil);
+    if (sekarang + tambah > MAX_JUMLAH) {
+      showAlert(`Jumlah maksimal per transaksi adalah ${MAX_JUMLAH.toLocaleString('id-ID')} pcs.`, 'warn');
+    }
+
+    btn.classList.add('flash');
+    setTimeout(() => btn.classList.remove('flash'), 160);
+
+    updateJumlahPreview();
   });
+});
+
+elBtnResetJumlah.addEventListener('click', () => {
+  resetFormPenjualan();
+  elInputJumlah.focus();
 });
 
 elInputJumlah.addEventListener('input', () => {
-  quickButtons.forEach((b) => {
-    b.classList.toggle('active', b.dataset.jumlah === elInputJumlah.value);
-  });
+  updateJumlahPreview();
 });
 
+// Mode metode bayar: Tunai, QRIS, atau Campur (split jadi 2 catatan)
 payButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     metodeBayar = btn.dataset.metode;
     payButtons.forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
+
+    if (metodeBayar === 'campur') {
+      elSplitPanel.classList.remove('hidden');
+      updateSplitStatus();
+    } else {
+      elSplitPanel.classList.add('hidden');
+    }
   });
+});
+
+// Saat input Tunai/QRIS diisi di mode Campur, otomatis hitung pasangan sisanya
+elInputTunai.addEventListener('input', () => {
+  const target = parseNonNegInt(elInputJumlah.value);
+  const tunai = parseNonNegInt(elInputTunai.value);
+  const qris = parseNonNegInt(elInputQris.value);
+
+  if (target > 0 && tunai <= target) {
+    elInputQris.value = String(target - tunai);
+  } else if (tunai > target) {
+    elInputJumlah.value = String(Math.min(MAX_JUMLAH, tunai + qris));
+  }
+  updateJumlahPreview();
+});
+
+elInputQris.addEventListener('input', () => {
+  const target = parseNonNegInt(elInputJumlah.value);
+  const qris = parseNonNegInt(elInputQris.value);
+  const tunai = parseNonNegInt(elInputTunai.value);
+
+  if (target > 0 && qris <= target) {
+    elInputTunai.value = String(target - qris);
+  } else if (qris > target) {
+    elInputJumlah.value = String(Math.min(MAX_JUMLAH, tunai + qris));
+  }
+  updateJumlahPreview();
 });
 
 elFormPenjualan.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const jumlah = parseInt(elInputJumlah.value, 10);
+  const jumlah = parseNonNegInt(elInputJumlah.value);
 
-  if (!Number.isInteger(jumlah) || jumlah < 1 || jumlah > 10000) {
-    showAlert('Masukkan jumlah terjual antara 1 sampai 10.000 pcs.', 'error');
+  if (jumlah < 1 || jumlah > MAX_JUMLAH) {
+    showAlert(`Masukkan jumlah terjual antara 1 sampai ${MAX_JUMLAH.toLocaleString('id-ID')} pcs.`, 'error');
     return;
   }
 
-  const payload = {
-    jumlah,
-    metode_bayar: metodeBayar,
-    client_uuid: generateUuid(),
-  };
+  let transaksiList = [];
+
+  if (metodeBayar === 'campur') {
+    const tunai = parseNonNegInt(elInputTunai.value);
+    const qris = parseNonNegInt(elInputQris.value);
+
+    if (tunai + qris === 0) {
+      showAlert('Isi jumlah Tunai dan/atau QRIS pada mode Campur.', 'error');
+      return;
+    }
+
+    if (tunai + qris !== jumlah) {
+      showAlert(
+        `Total Tunai (${tunai}) + QRIS (${qris}) harus sama dengan Jumlah Terjual (${jumlah} pcs).`,
+        'error'
+      );
+      return;
+    }
+
+    if (tunai > 0) {
+      transaksiList.push({ jumlah: tunai, metode_bayar: 'tunai', client_uuid: generateUuid() });
+    }
+    if (qris > 0) {
+      transaksiList.push({ jumlah: qris, metode_bayar: 'qris', client_uuid: generateUuid() });
+    }
+  } else {
+    transaksiList.push({
+      jumlah,
+      metode_bayar: metodeBayar,
+      client_uuid: generateUuid(),
+    });
+  }
 
   elBtnSimpan.disabled = true;
+  elBtnSimpan.textContent = 'Menyimpan...';
 
   if (!navigator.onLine) {
-    await addQueueItem({
-      ...payload,
-      created_at: new Date().toISOString(),
-    });
-    elInputJumlah.value = '';
-    quickButtons.forEach((b) => b.classList.remove('active'));
+    const nowIso = new Date().toISOString();
+    for (const item of transaksiList) {
+      await addQueueItem({ ...item, created_at: nowIso });
+    }
+    resetFormPenjualan();
     await renderRiwayat();
-    showAlert('Sedang offline. Transaksi disimpan ke antrean dan akan dikirim saat online.', 'warn');
+    showAlert(
+      `Sedang offline. ${transaksiList.length} transaksi disimpan ke antrean dan akan dikirim saat online.`,
+      'warn'
+    );
     elBtnSimpan.disabled = false;
+    elBtnSimpan.textContent = 'Simpan Penjualan';
     return;
   }
 
+  const tersimpan = [];
+  const tertunda = [];
+  let gagalValidasi = null;
+  let lastRingkasan = null;
+
   try {
-    const res = await apiFetch('/penjualan', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-    elInputJumlah.value = '';
-    quickButtons.forEach((b) => b.classList.remove('active'));
-    showAlert(
-      `${res.message} (+${jumlah} pcs ${metodeBayar.toUpperCase()}, ID #${res.data.id})`,
-      'success'
-    );
-    await loadPenjualan();
-  } catch (err) {
-    // Jika error jaringan (bukan validasi 4xx), masukkan ke antrean offline IndexedDB
-    if (!err.status) {
-      await addQueueItem({
-        ...payload,
-        created_at: new Date().toISOString(),
-      });
-      elInputJumlah.value = '';
-      quickButtons.forEach((b) => b.classList.remove('active'));
+    for (const item of transaksiList) {
+      try {
+        const res = await apiFetch('/penjualan', {
+          method: 'POST',
+          body: JSON.stringify(item),
+        });
+        tersimpan.push(`${item.jumlah} pcs ${item.metode_bayar.toUpperCase()} (ID #${res.data.id})`);
+        // Perbarui tampilan langsung dari respons POST tanpa request GET ulang
+        if (res.data && !serverItems.some((row) => row.id === res.data.id)) {
+          serverItems.unshift(res.data);
+        }
+        if (res.ringkasan) {
+          lastRingkasan = res.ringkasan;
+        }
+      } catch (err) {
+        if (!err.status) {
+          await addQueueItem({ ...item, created_at: new Date().toISOString() });
+          tertunda.push(`${item.jumlah} pcs ${item.metode_bayar.toUpperCase()}`);
+        } else if (err.status === 401) {
+          return;
+        } else {
+          gagalValidasi = err.message;
+          break;
+        }
+      }
+    }
+
+    if (lastRingkasan) {
+      updateRingkasan(lastRingkasan);
+    }
+
+    if (gagalValidasi) {
+      showAlert(gagalValidasi, 'error');
+      await renderRiwayat();
+    } else if (tertunda.length > 0 && tersimpan.length > 0) {
+      resetFormPenjualan();
+      showAlert(
+        `Tersimpan: ${tersimpan.join(', ')}. Antre offline: ${tertunda.join(', ')}.`,
+        'warn'
+      );
+      await renderRiwayat();
+    } else if (tertunda.length > 0) {
+      resetFormPenjualan();
       await renderRiwayat();
       showAlert('Koneksi ke server gagal. Transaksi disimpan sementara di antrean offline.', 'warn');
-    } else if (err.status !== 401) {
-      showAlert(err.message, 'error');
+    } else {
+      resetFormPenjualan();
+      showAlert(`Berhasil disimpan: ${tersimpan.join(' + ')}.`, 'success');
+      await renderRiwayat();
     }
   } finally {
     elBtnSimpan.disabled = false;
+    elBtnSimpan.textContent = 'Simpan Penjualan';
   }
 });
 
@@ -487,13 +658,7 @@ window.addEventListener('offline', () => {
   updateNetworkBadge();
 });
 
-// Registrasi Service Worker PWA
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
-}
-
+// Toggle Lihat/Tutup kata sandi
 const elBtnTogglePassword = document.getElementById('btn-toggle-password');
 const elLoginPassword = document.getElementById('login-password');
 if (elBtnTogglePassword && elLoginPassword) {
@@ -504,8 +669,16 @@ if (elBtnTogglePassword && elLoginPassword) {
   });
 }
 
+// Registrasi Service Worker PWA
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
 // Inisialisasi
 updateNetworkBadge();
+updateJumlahPreview();
 renderView();
 if (getToken()) {
   loadPenjualan().then(() => syncOfflineQueue());
